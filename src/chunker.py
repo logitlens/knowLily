@@ -125,3 +125,114 @@ class TokenBasedChunker(BaseChunker):
                 break
 
         return chunks
+
+
+class RecursiveChunker(BaseChunker):
+
+    def __init__(
+        self,
+        tokenizer,
+        chunk_size: int = 200
+    ):
+
+        if chunk_size <= 0:
+            raise ValueError("Chunk size must be positive")
+
+        self.tokenizer = tokenizer
+        self.chunk_size = chunk_size
+
+        self.separators = [
+            "\n\n",
+            "\n",
+            " ",
+            ""
+        ]
+
+    def _length(self, text: str) -> int:
+
+        return len(
+            self.tokenizer.encode(
+                text,
+                add_special_tokens=False,
+                truncation=False,
+                verbose=False
+            )
+        )
+
+    def split_text(self, text: str) -> list[str]:
+
+        return self._split(
+            text,
+            self.separators
+        )
+
+    def _split(
+        self,
+        text: str,
+        separators: list[str]
+    ) -> list[str]:
+
+        if not text.strip():
+            return []
+
+        if self._length(text) <= self.chunk_size:
+            return [text]
+
+        separator = separators[0]
+
+        if separator == "":
+
+            fallback = TokenBasedChunker(
+                tokenizer=self.tokenizer,
+                chunk_size=self.chunk_size,
+                chunk_overlap=0
+            )
+
+            return fallback.split_text(text)
+
+        parts = text.split(separator)
+
+        chunks = []
+        current_chunk = ""
+
+        for part in parts:
+
+            if not part.strip():
+                continue
+
+            if self._length(part) > self.chunk_size:
+
+                if current_chunk:
+                    chunks.append(current_chunk)
+                    current_chunk = ""
+
+                chunks.extend(
+                    self._split(
+                        part,
+                        separators[1:]
+                    )
+                )
+
+                continue
+
+            candidate = (
+                current_chunk + separator + part
+                if current_chunk
+                else part
+            )
+
+            if self._length(candidate) <= self.chunk_size:
+
+                current_chunk = candidate
+
+            else:
+
+                if current_chunk:
+                    chunks.append(current_chunk)
+
+                current_chunk = part
+
+        if current_chunk:
+            chunks.append(current_chunk)
+
+        return chunks
