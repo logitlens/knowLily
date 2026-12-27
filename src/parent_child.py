@@ -49,9 +49,13 @@ class ParentChildChunker:
                 parent_texts
             ):
 
+                document_id = document["document_id"]
+                page_number = document.get("page_number")
+
                 parent_id = (
-                    f"{source}:parent:{parent_index}"
-                )
+                    f"{document_id}:"
+                    f"page:{page_number}:"
+                    f"parent:{parent_index}")
 
                 parents.append({
                     **document,
@@ -82,6 +86,7 @@ class ParentChildChunker:
                     })
 
         return parents, children
+
 
 
 class ParentChildRetriever:

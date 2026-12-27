@@ -18,17 +18,25 @@ class BaseChunker(ABC):
 
         for document in documents:
 
+            document_id = document["document_id"]
+
+            page_number = document.get("page_number")
+
             chunks = self.split_text(
                 document["content"]
             )
 
             for index, chunk in enumerate(chunks):
 
+                chunk_id = (
+                    f"{document_id}:"
+                    f"page:{page_number}:"
+                    f"chunk:{index}"
+                )
+
                 all_chunks.append({
                     **document,
-                    "chunk_id": (
-                        f"{document['source']}:{index}"
-                    ),
+                    "chunk_id": chunk_id,
                     "chunk_index": index,
                     "content": chunk
                 })
