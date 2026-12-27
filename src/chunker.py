@@ -1,4 +1,5 @@
-
+import re 
+import numpy as np
 from abc import ABC, abstractmethod
 
 
@@ -234,5 +235,126 @@ class RecursiveChunker(BaseChunker):
 
         if current_chunk:
             chunks.append(current_chunk)
+
+        return chunks
+
+
+class SemanticChunker(BaseChunker):
+
+    def __init__(
+        self,
+        embedding_service,
+        similarity_threshold: float = 0.5,
+        chunk_size: int = 200
+    ):
+
+        if not -1 <= similarity_threshold <= 1:
+            raise ValueError("Invalid similarity threshold")
+
+        if chunk_size <= 0:
+            raise ValueError("Invalid chunk size")
+
+        self.embedding_service = embedding_service
+
+        self.tokenizer = embedding_service.model.tokenizer
+
+        self.similarity_threshold = similarity_threshold
+
+        self.chunk_size = chunk_size
+
+    def _split_sentences(
+        self,
+        text: str
+    ) -> list[str]:
+
+        sentences = re.split(
+            r"(?<=[.!?])\s+|\n{2,}",
+            text.strip()
+        )
+
+        return [
+            sentence.strip()
+            for sentence in sentences
+            if sentence.strip()
+        ]
+
+    def _token_count(self, text: str) -> int:
+
+        return len(
+            self.tokenizer.encode(
+                text,
+                add_special_tokens=False,
+                truncation=False,
+                verbose=False
+            )
+        )
+
+    def split_text(self, text: str) -> list[str]:
+
+        sentences = self._split_sentences(text)
+
+        if not sentences:
+            return []
+
+        fallback = TokenBasedChunker(
+            tokenizer=self.tokenizer,
+            chunk_size=self.chunk_size,
+            chunk_overlap=0
+        )
+
+        segments = []
+
+        for sentence in sentences:
+
+            if self._token_count(sentence) > self.chunk_size:
+
+                segments.extend(
+                    fallback.split_text(sentence)
+                )
+
+            else:
+                segments.append(sentence)
+
+        embeddings = self.embedding_service.embed_documents(
+            segments
+        )
+
+        similarities = np.sum(
+            embeddings[:-1] * embeddings[1:],
+            axis=1
+        )
+
+        chunks = []
+
+        current_chunk = segments[0]
+
+        for index in range(1, len(segments)):
+
+            similarity = similarities[index - 1]
+
+            candidate = (
+                current_chunk + " " + segments[index]
+            )
+
+            semantic_break = (
+                similarity < self.similarity_threshold
+            )
+
+            size_exceeded = (
+                self._token_count(candidate)
+                > self.chunk_size
+            )
+
+            if semantic_break or size_exceeded:
+
+                chunks.append(current_chunk)
+
+                current_chunk = segments[index]
+
+            else:
+
+                current_chunk = candidate
+
+        chunks.append(current_chunk)
 
         return chunks

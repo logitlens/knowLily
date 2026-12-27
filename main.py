@@ -4,7 +4,8 @@ from src.loader import load_documents
 from src.embeddings import EmbeddingService
 from src.retriever import Retriever
 from src.generator import Generator
-from src.chunker import FixedSizeChunker, TokenBasedChunker
+from src.chunker import FixedSizeChunker, SemanticChunker, TokenBasedChunker
+from src.context_expander import NeighborExpander
 
 
 
@@ -21,47 +22,23 @@ def main():
 
     embedding_service = EmbeddingService()
 
-    model = embedding_service.model
-    tokenizer = model.tokenizer
-
-    special_tokens =tokenizer.num_special_tokens_to_add(pair=False)
-
-    max_content_tokens= (model.max_seq_length - special_tokens)
-
-    chunk_size = min(200, max_content_tokens)
-
-    chunker = TokenBasedChunker(
-        tokenizer=tokenizer, 
-        chunk_size=chunk_size,
-        chunk_overlap=min(30, chunk_size -1)
+    chunker = SemanticChunker(
+        embedding_service=embedding_service,
+        similarity_threshold=0.5,
+        chunk_size=200
     )
 
     chunks = chunker.chunk_documents(documents)
 
-    if not chunks: 
-        raise ValueError("No chunks created from documents ")
-
-
-    for chunk in chunks:
-
-        token_count = len(
-            tokenizer.encode(
-                chunk["content"],
-                add_special_tokens=True
-            )
-        )
-
-    if token_count > model.max_seq_length:
-        raise ValueError(
-            f"Chunk exceeds model limit: "
-            f"{chunk['chunk_id']}"
-        )
-
     embeddings = embedding_service.embed_documents(
-    [chunk["content"] for chunk in chunks])
- 
+        [chunk["content"] for chunk in chunks]
+    )
 
     retriever = Retriever(chunks, embeddings)
+
+    expander = NeighborExpander(
+    chunks=chunks,
+    window_size=1)
 
     generator = Generator()
 
@@ -90,9 +67,11 @@ def main():
             threshold=0.4
         )
 
+        expanded_results = expander.expand(results)
+
         answer = generator.generate(
             query=query,
-            documents=results
+            documents=expanded_results
         )
 
         print(f"\nAnswer:\n{answer}")
@@ -102,11 +81,14 @@ def main():
             print("\nRetrieved sources:")
 
             for index, result in enumerate(
-                results, start=1
+                expanded_results,
+                start=1
             ):
+
                 print(
-                    f"[{index}] {result['source']} "
-                    f"(Score: {result['score']:.4f})"
+                    f"[{index}] "
+                    f"{result['chunk_id']} "
+                    f"({result['retrieval_type']})"
                 )
 
 
