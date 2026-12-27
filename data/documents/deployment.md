@@ -1,0 +1,1 @@
+The application is deployed on Kubernetes using Docker containers.

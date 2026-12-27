@@ -1,0 +1,1 @@
+The Agent Gateway checks access control lists to determine whether a sender can communicate with a target agent.
