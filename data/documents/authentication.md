@@ -1,0 +1,1 @@
+The Agent Gateway validates OAuth2 access tokens before processing incoming requests.
