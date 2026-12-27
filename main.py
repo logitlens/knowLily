@@ -1,9 +1,10 @@
 
+from src import embeddings
 from src.loader import load_documents
 from src.embeddings import EmbeddingService
 from src.retriever import Retriever
 from src.generator import Generator
-from src.chunker import FixedSizeChunker
+from src.chunker import FixedSizeChunker, TokenBasedChunker
 
 
 
@@ -18,24 +19,47 @@ def main():
     if not documents:
         raise ValueError("No documents found")
 
-    chunker = FixedSizeChunker(
-        chunk_size=100,
-        chunk_overlap=20
+    embedding_service = EmbeddingService()
+
+    model = embedding_service.model
+    tokenizer = model.tokenizer
+
+    special_tokens =tokenizer.num_special_tokens_to_add(pair=False)
+
+    max_content_tokens= (model.max_seq_length - special_tokens)
+
+    chunk_size = min(200, max_content_tokens)
+
+    chunker = TokenBasedChunker(
+        tokenizer=tokenizer, 
+        chunk_size=chunk_size,
+        chunk_overlap=min(30, chunk_size -1)
     )
 
     chunks = chunker.chunk_documents(documents)
 
-    if not chunks:
-        raise ValueError("No document chunks generated")
+    if not chunks: 
+        raise ValueError("No chunks created from documents ")
 
-    print(f"Documents loaded: {len(documents)}")
-    print(f"Chunks generated: {len(chunks)}")
 
-    embedding_service = EmbeddingService()
+    for chunk in chunks:
+
+        token_count = len(
+            tokenizer.encode(
+                chunk["content"],
+                add_special_tokens=True
+            )
+        )
+
+    if token_count > model.max_seq_length:
+        raise ValueError(
+            f"Chunk exceeds model limit: "
+            f"{chunk['chunk_id']}"
+        )
 
     embeddings = embedding_service.embed_documents(
-        [chunk["content"] for chunk in chunks]
-    )
+    [chunk["content"] for chunk in chunks])
+ 
 
     retriever = Retriever(chunks, embeddings)
 
