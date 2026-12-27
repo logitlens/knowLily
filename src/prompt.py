@@ -1,4 +1,3 @@
-
 SYSTEM_PROMPT = """
 You are KnowLily, an enterprise knowledge assistant.
 
@@ -14,20 +13,20 @@ Follow these rules:
 """
 
 
-def build_prompt(
-    query: str,
-    documents: list[dict]
-) -> str:
+def build_prompt(query: str, documents: list[dict]) -> str:
 
     context_parts = []
 
-    for index, document in enumerate(
-        documents, start=1
-    ):
+    for index, document in enumerate(documents, start=1):
+
+        source = document["source"]
+
+        page = document.get("page_number")
+
+        location = f"{source}, page {page}" if page is not None else source
+
         context_parts.append(
-            f"[{index}] Source: {document['source']}\n"
-            f"Chunk ID: {document['chunk_id']}\n"
-            f"{document['content']}"
+            f"[{index}] Source: {location}\n" f"Content:\n{document['content']}"
         )
 
     context = "\n\n".join(context_parts)
