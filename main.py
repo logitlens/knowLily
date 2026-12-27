@@ -1,8 +1,12 @@
 
+from src import embeddings
 from src.loader import load_documents
 from src.embeddings import EmbeddingService
 from src.retriever import Retriever
 from src.generator import Generator
+from src.chunker import FixedSizeChunker, SemanticChunker, TokenBasedChunker
+from src.context_expander import NeighborExpander
+
 
 
 def main():
@@ -18,13 +22,26 @@ def main():
 
     embedding_service = EmbeddingService()
 
-    embeddings = embedding_service.embed_documents(
-        [doc["content"] for doc in documents]
+    chunker = SemanticChunker(
+        embedding_service=embedding_service,
+        similarity_threshold=0.5,
+        chunk_size=200
     )
 
-    retriever = Retriever(documents, embeddings)
+    chunks = chunker.chunk_documents(documents)
+
+    embeddings = embedding_service.embed_documents(
+        [chunk["content"] for chunk in chunks]
+    )
+
+    retriever = Retriever(chunks, embeddings)
+
+    expander = NeighborExpander(
+    chunks=chunks,
+    window_size=1)
 
     generator = Generator()
+
 
     print("KnowLily is ready!")
 
@@ -50,9 +67,11 @@ def main():
             threshold=0.4
         )
 
+        expanded_results = expander.expand(results)
+
         answer = generator.generate(
             query=query,
-            documents=results
+            documents=expanded_results
         )
 
         print(f"\nAnswer:\n{answer}")
@@ -62,11 +81,14 @@ def main():
             print("\nRetrieved sources:")
 
             for index, result in enumerate(
-                results, start=1
+                expanded_results,
+                start=1
             ):
+
                 print(
-                    f"[{index}] {result['source']} "
-                    f"(Score: {result['score']:.4f})"
+                    f"[{index}] "
+                    f"{result['chunk_id']} "
+                    f"({result['retrieval_type']})"
                 )
 
 

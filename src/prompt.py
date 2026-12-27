@@ -26,6 +26,7 @@ def build_prompt(
     ):
         context_parts.append(
             f"[{index}] Source: {document['source']}\n"
+            f"Chunk ID: {document['chunk_id']}\n"
             f"{document['content']}"
         )
 
