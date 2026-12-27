@@ -3,6 +3,8 @@ from src.loader import load_documents
 from src.embeddings import EmbeddingService
 from src.retriever import Retriever
 from src.generator import Generator
+from src.chunker import FixedSizeChunker
+
 
 
 def main():
@@ -16,15 +18,29 @@ def main():
     if not documents:
         raise ValueError("No documents found")
 
+    chunker = FixedSizeChunker(
+        chunk_size=100,
+        chunk_overlap=20
+    )
+
+    chunks = chunker.chunk_documents(documents)
+
+    if not chunks:
+        raise ValueError("No document chunks generated")
+
+    print(f"Documents loaded: {len(documents)}")
+    print(f"Chunks generated: {len(chunks)}")
+
     embedding_service = EmbeddingService()
 
     embeddings = embedding_service.embed_documents(
-        [doc["content"] for doc in documents]
+        [chunk["content"] for chunk in chunks]
     )
 
-    retriever = Retriever(documents, embeddings)
+    retriever = Retriever(chunks, embeddings)
 
     generator = Generator()
+
 
     print("KnowLily is ready!")
 
